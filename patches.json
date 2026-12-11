@@ -63,6 +63,8 @@
             "\t\t// 主人在这之后说过话 → 不用追（定时器一般已被取消，这里是双保险）",
             "\t\tif ((st.lastIn ?? 0) > (st.lastOut ?? 0)) return;",
             "\t\tif (this.isPaused(ch)) return;",
+            "\t\t// 连追到上限就别再开口（定时器本来就不会再挂，这里是双保险）",
+            "\t\tif ((st.chain ?? 0) >= cfg.maxChain) return;",
             "\t\tconst chain = (st.chain ?? 0) + 1;",
             "\t\tconst extra = globalThis.__fishExtra;",
             "\t\tif (extra !== undefined && typeof extra.decideFollowUp === 'function') {",
