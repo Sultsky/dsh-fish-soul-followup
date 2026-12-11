@@ -16,7 +16,7 @@ fish-soul 本身不开放"发完话之后"的钩子，这件事在插件外面�
 
 `chatPreset` 用来把 QQ 聊天会话挂到一份只放行记忆和联网工具的预设上（默认 `claude-code` 每轮会带上整套编码工具，29 轮里光工具描述就 28k 字符）。
 
-**和 `dsh-fish-extra` 的关系**：装了那个插件时，`fireFollowUp` 会先问它一句 `decideFollowUp()`，判定"这句不值得追"就不追；没装就按上面的固定节奏走，互不依赖。
+**和 [`dsh-fish-soul-extra`](https://github.com/Sultsky/dsh-fish-soul-extra) 的关系**：装了那个插件时，`fireFollowUp` 会先问它一句 `decideFollowUp()`，判定"这句不值得追"就不追；没装就按上面的固定节奏走，互不依赖。
 
 ## 用法
 
