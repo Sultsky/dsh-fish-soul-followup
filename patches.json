@@ -1,0 +1,141 @@
+{
+  "name": "fish-soul-followup",
+  "tested": ["0.19.49", "0.19.45", "0.19.43"],
+  "files": [
+    {
+      "path": "lib/gateway.js",
+      "inserts": [
+        {
+          "id": "chain-methods",
+          "after": "\\s*\\/\\*\\* OneBot 事件入口（实时推送和断线补拉共用）。 \\*\\/[ \\t]*$",
+          "code": [
+            "\t/** 追问链的行为参数（改这里 = 改 config.json 后重新 --apply）。 */",
+            "\tfollowUpCfg() {",
+            "\t\treturn {{CONFIG}};",
+            "\t}",
+            "",
+            "\t/** 主人说话了：取消还没到点的追问，并把连追计数清零。 */",
+            "\tnoteInboundForFollowUp(m) {",
+            "\t\tconst ch = String(m?.channelId ?? '');",
+            "\t\tif (!ch.startsWith('private:')) return;",
+            "\t\tthis.followTimers ??= new Map();",
+            "\t\tconst t = this.followTimers.get(ch);",
+            "\t\tif (t !== undefined) { clearTimeout(t); this.followTimers.delete(ch); }",
+            "\t\tthis.followState ??= new Map();",
+            "\t\tthis.followState.set(ch, { lastIn: Date.now(), lastOut: this.followState.get(ch)?.lastOut ?? 0, chain: 0 });",
+            "\t}",
+            "",
+            "\t/** 发完一段私聊后挂定时器：到点主人还没回，就让她自己追一句。 */",
+            "\tarmFollowUp(row, turnSt, replyText) {",
+            "\t\tconst cfg = this.followUpCfg();",
+            "\t\tif (!cfg.enabled) return;",
+            "\t\tconst ch = String(row?.channel_id ?? '');",
+            "\t\tif (!ch.startsWith('private:')) return;",
+            "\t\tthis.followTimers ??= new Map();",
+            "\t\tthis.followState ??= new Map();",
+            "\t\tconst st = this.followState.get(ch) ?? { lastIn: 0, lastOut: 0, chain: 0 };",
+            "\t\tif (typeof replyText === 'string' && replyText.length > 0) st.lastReplyText = replyText;",
+            "\t\t// 她主动开口（life.js 的日程/空闲找人）不是追问链的一部分，不挂；",
+            "\t\t// 追问链自己发出去的那条是 proactive，要接着挂下一条，直到 maxChain。",
+            "\t\tif (turnSt?.proactive === true && (st.chain ?? 0) < 1) return;",
+            "\t\tif ((st.chain ?? 0) >= cfg.maxChain) return;",
+            "\t\tst.lastOut = Date.now();",
+            "\t\tthis.followState.set(ch, st);",
+            "\t\tconst old = this.followTimers.get(ch);",
+            "\t\tif (old !== undefined) clearTimeout(old);",
+            "\t\tconst span = Math.max(0, cfg.maxSeconds - cfg.minSeconds);",
+            "\t\tconst rnd = typeof this.random === 'function' ? this.random() : Math.random();",
+            "\t\tconst delayMs = (cfg.minSeconds + Math.floor(rnd * (span + 1))) * 1000;",
+            "\t\tconst timer = setTimeout(() => {",
+            "\t\t\tthis.followTimers.delete(ch);",
+            "\t\t\tvoid this.fireFollowUp(ch).catch((error) => this.log('warn', `[fish-soul] 追问链失败：${String(error instanceof Error ? error.message : error)}`));",
+            "\t\t}, delayMs);",
+            "\t\ttimer.unref?.();",
+            "\t\tthis.followTimers.set(ch, timer);",
+            "\t}",
+            "",
+            "\t/** 到点了：主人还没回，就让她带着上下文追一句；最后一次改成收尾。 */",
+            "\tasync fireFollowUp(ch) {",
+            "\t\tconst cfg = this.followUpCfg();",
+            "\t\tif (!cfg.enabled || this.stopped) return;",
+            "\t\tconst st = this.followState?.get(ch);",
+            "\t\tif (st === undefined) return;",
+            "\t\t// 主人在这之后说过话 → 不用追（定时器一般已被取消，这里是双保险）",
+            "\t\tif ((st.lastIn ?? 0) > (st.lastOut ?? 0)) return;",
+            "\t\tif (this.isPaused(ch)) return;",
+            "\t\tconst chain = (st.chain ?? 0) + 1;",
+            "\t\tconst extra = globalThis.__fishExtra;",
+            "\t\tif (extra !== undefined && typeof extra.decideFollowUp === 'function') {",
+            "\t\t\ttry {",
+            "\t\t\t\tconst verdict = extra.decideFollowUp({ replyText: st.lastReplyText ?? '', lastInboundAt: st.lastIn ?? 0, followUpsInSilence: Math.max(0, chain - 1), now: Date.now() });",
+            "\t\t\t\tif (verdict?.action === 'none') {",
+            "\t\t\t\t\tthis.note('followup', { channelId: ch, reason: `扩展插件判定不追：${(verdict.reasons ?? []).slice(-1)[0] ?? '分数不够'}` });",
+            "\t\t\t\t\treturn;",
+            "\t\t\t\t}",
+            "\t\t\t} catch { /* 判定失败就不拦 */ }",
+            "\t\t}",
+            "\t\tst.chain = chain;",
+            "\t\tst.lastOut = Date.now();",
+            "\t\tthis.followState.set(ch, st);",
+            "\t\tconst last = chain >= cfg.maxChain;",
+            "\t\tconst reason = last",
+            "\t\t\t? '主人一直没回你。这次别再追问了：说一句自然的收尾（你要去忙你的事了 / 先这样），不抱怨、不催、不解释。'",
+            "\t\t\t: '刚跟主人聊着，主人没回你。自然地追一句：换个说法，别重复上一句，别问「在吗」，也别解释你为什么又问。';",
+            "\t\tthis.note('followup', { channelId: ch, reason: `第 ${chain} 次追问链（${last ? '收尾' : '追问'}）` });",
+            "\t\tawait this.triggerProactive(ch, reason, { origin: 'idle' });",
+            "\t}"
+          ]
+        },
+        {
+          "id": "inbound",
+          "after": "\\s*this\\.advanceCursor\\(m\\.channelId, m\\.timeMs, m\\.messageId\\);$",
+          "code": [
+            "\t\tif (!backfill && m.chatType === 'private') this.noteInboundForFollowUp(m);"
+          ]
+        },
+        {
+          "id": "outbound",
+          "after": "\\s*this\\.note\\(allOk && queuedCount === 0 \\? 'sent' : 'failed', \\{.*$",
+          "code": [
+            "\t\t// 私聊、有内容真发出去了、不是她自己宣布\"聊完了\" → 挂一个「没回音就追问」的定时器",
+            "\t\tif (!isGroup && allOk && closing !== true && paragraphs.length > 0) this.armFollowUp(row, st, paragraphs.join('\\n'));"
+          ]
+        }
+      ]
+    },
+    {
+      "path": "lib/config-schema.js",
+      "inserts": [
+        {
+          "id": "chat-preset-schema",
+          "after": "\\s*sessionAllow: z\\.string\\(\\)\\.default\\('memory'\\),$",
+          "code": [
+            "\t// 聊天会话挂哪个 DSH 预设；空 = 跟宿主默认预设走。只影响插件自己建的聊天会话。",
+            "\tchatPreset: z.string().default(''),"
+          ]
+        }
+      ]
+    },
+    {
+      "path": "lib/gateway-session.js",
+      "inserts": [
+        {
+          "id": "chat-preset-resolve",
+          "after": "\\s*if \\(!presets \\|\\| typeof presets\\.resolve !== 'function'\\) return undefined;$",
+          "code": [
+            "\t\t// tools.chatPreset 显式指定时优先（聊天会话专用预设，不影响宿主其它会话）。",
+            "\t\tconst wanted = String(this.getConfig()?.tools?.chatPreset ?? '').trim();",
+            "\t\tif (wanted !== '') {",
+            "\t\t\ttry {",
+            "\t\t\t\tconst picked = await presets.resolve(wanted);",
+            "\t\t\t\tif (picked && !picked.broken) return wanted;",
+            "\t\t\t} catch (error) {",
+            "\t\t\t\tthis.log('warn', `[fish-soul] tools.chatPreset「${wanted}」不可用，回落宿主默认预设：${String(error instanceof Error ? error.message : error)}`);",
+            "\t\t\t}",
+            "\t\t}"
+          ]
+        }
+      ]
+    }
+  ]
+}

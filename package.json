@@ -1,0 +1,32 @@
+{
+  "name": "dsh-fish-soul-followup",
+  "version": "0.1.0",
+  "description": "Minimal, reversible patch for dsh-fish-soul: when a private chat goes quiet, let her follow up once or twice instead of dropping the thread.",
+  "type": "module",
+  "license": "MIT",
+  "bin": {
+    "fish-soul-followup": "apply.mjs"
+  },
+  "files": [
+    "apply.mjs",
+    "patches.json",
+    "config.json",
+    "README.md",
+    "LICENSE"
+  ],
+  "keywords": [
+    "dsh",
+    "dsH-plugin",
+    "fish-soul",
+    "patch"
+  ],
+  "engines": {
+    "node": ">=20"
+  },
+  "scripts": {
+    "check": "node apply.mjs --check",
+    "apply": "node apply.mjs --apply",
+    "revert": "node apply.mjs --revert",
+    "test": "node test/apply.test.mjs"
+  }
+}

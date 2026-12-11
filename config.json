@@ -1,0 +1,6 @@
+{
+  "enabled": true,
+  "minSeconds": 180,
+  "maxSeconds": 540,
+  "maxChain": 2
+}
